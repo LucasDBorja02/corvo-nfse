@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { XMLParser } from 'fast-xml-parser';
 import { makeTestA1 } from '../../../../../test/fixtures/nfe/test-a1';
 import { loadCertificate } from '@/infra/external/nfe/sefaz/certificate-loader';
+import { nfceUrlsFor } from '@/infra/external/nfe/sefaz/nfce-urls';
 import { XmllintSchemaValidator } from '@/infra/external/nfe/sefaz/schema-validator';
 import {
   SefazXmlSigner,
@@ -51,6 +52,50 @@ const parse = (xml: string) =>
   };
 
 describe('NfeXmlBuilder, model 65', () => {
+  it.each(['test', 'live'] as const)(
+    'RJ builds the correct UF, QR v3 and consultation URL and passes the XSD in %s',
+    async (environment) => {
+      const issuer = issuerFixture({
+        uf: 'RJ',
+        cUF: '33',
+        stateRegistration: '12345678',
+        address: {
+          ...issuerFixture().address,
+          cityCode: '3304557',
+          city: 'Rio de Janeiro',
+          state: 'RJ',
+          zip: '20040020',
+        },
+      });
+      const tpAmb = environment === 'test' ? 2 : 1;
+      const urls = nfceUrlsFor('RJ', tpAmb);
+      const built = NfeXmlBuilder.for(
+        buildNfceDraft(NFCE_ANONIMA, issuer, SETTINGS, environment),
+      )
+        .withNumber(1, 10)
+        .withCnf('12345678')
+        .withIssuedAt('2026-12-14T10:00:00-03:00')
+        .withSupplement({ qrCodeBase: urls.qrCode, urlChave: urls.urlChave })
+        .build();
+      expect(parse(built.xml).NFe.infNFe.ide.cUF).toBe('33');
+      expect(built.accessKey.startsWith('33')).toBe(true);
+      expect(built.qrCode).toBe(
+        'https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode?p=' +
+          built.accessKey +
+          '|3|' +
+          tpAmb,
+      );
+      expect(built.xml).toContain(
+        '<urlChave>https://www.fazenda.rj.gov.br/nfce/consulta</urlChave>',
+      );
+      expect(
+        await schema.validate(
+          withStructuralSignature(built.xml, built.referenceTag),
+          'nfe',
+        ),
+      ).toEqual({ ok: true });
+    },
+  );
   it('anonymous sale: no dest, mod 65, DANFCE, inside the UF, key with 65', () => {
     const built = builderOf(NFCE_ANONIMA).build();
     const { infNFe } = parse(built.xml).NFe;

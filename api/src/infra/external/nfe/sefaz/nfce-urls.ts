@@ -19,8 +19,22 @@ export interface NfceUrls {
  *   `https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx`,
  *   which has 94 characters and breaks the XSD limit of 85 for `urlChave`. The short `/consulta`
  *   address below is the alternative [não verificado: confirm in the SP homologation roteiro].
+ * RJ: SEFAZ-RJ, manual NFC-e (29/04/2025), sections 2.5 and 2.6:
+ * https://portal.fazenda.rj.gov.br/dfe/wp-content/uploads/sites/17/2023/01/DF-e_NFC-e.pdf
+ * Same consultation URLs in both environments; tpAmb travels in the QR payload.
+ * QR v3 acceptance still requires the RJ homologation runbook.
  */
 export const NFCE_URLS: Partial<Record<Uf, Record<1 | 2, NfceUrls>>> = {
+  RJ: {
+    2: {
+      qrCode: 'https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode',
+      urlChave: 'https://www.fazenda.rj.gov.br/nfce/consulta',
+    },
+    1: {
+      qrCode: 'https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode',
+      urlChave: 'https://www.fazenda.rj.gov.br/nfce/consulta',
+    },
+  },
   SP: {
     2: {
       qrCode: 'https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode',

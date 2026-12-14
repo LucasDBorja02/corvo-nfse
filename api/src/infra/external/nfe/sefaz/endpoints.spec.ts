@@ -92,6 +92,41 @@ describe('ENDPOINTS', () => {
 });
 
 describe('ENDPOINTS_65', () => {
+  it.each([1, 2] as const)(
+    'routes all RJ model 65 services to the dedicated SVRS NFC-e hosts in tpAmb %s',
+    (tpAmb) => {
+      const resolver = new TableAuthorityEndpointResolver();
+      for (const service of SERVICES) {
+        const target = {
+          uf: 'RJ' as const,
+          tpAmb,
+          model: 65 as const,
+          tpEmis: 1 as const,
+          service,
+        };
+        const nfce = resolver.resolve(target);
+        expect(nfce.authority).toBe('SVRS');
+        expect(new URL(nfce.url).hostname).toBe(
+          tpAmb === 2
+            ? 'nfce-homologacao.svrs.rs.gov.br'
+            : 'nfce.svrs.rs.gov.br',
+        );
+        expect(nfce.url).not.toBe(
+          resolver.resolve({ ...target, model: 55 }).url,
+        );
+        expect(nfce.soapAction).toBe(
+          resolver.resolve({ ...target, model: 55 }).soapAction,
+        );
+      }
+      expect(
+        ENDPOINTS_65.filter(
+          (row) => row.authority === 'SVRS' && row.tpAmb === tpAmb,
+        )
+          .map((row) => row.service)
+          .sort(),
+      ).toEqual([...SERVICES].sort());
+    },
+  );
   it('has the six services for SP in both environments, all model 65, on .gov.br hosts', () => {
     for (const tpAmb of [1, 2])
       expect(
@@ -264,10 +299,9 @@ describe('TableAuthorityEndpointResolver', () => {
     ).toThrow(AuthorityNotConfiguredError);
   });
 
-  // Changed by the NFC-e (model 65 now has the SP rows): the old case fixed SP as "not configured".
-  it('throws for model 65 in a UF with no NFC-e row', () => {
+  it('throws for model 65 when the table only has NF-e rows', () => {
     expect(() =>
-      resolver.resolve({
+      new TableAuthorityEndpointResolver(ENDPOINTS).resolve({
         ...base,
         model: 65,
         uf: 'RJ',
