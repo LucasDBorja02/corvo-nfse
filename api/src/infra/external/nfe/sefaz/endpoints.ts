@@ -272,17 +272,22 @@ export const ENDPOINTS: EndpointRow[] = [
 ];
 
 /**
- * NFC-e 4.00, modelo 65, emissão normal (tpEmis 1). Kept apart from `ENDPOINTS`,
- * which holds the model 55 rows of every authority.
+ * NFC-e 4.00, modelo 65, emissão normal (tpEmis 1). SP, GO and RJ (kept apart
+ * from `ENDPOINTS`, which holds the model 55 rows of every authority).
  *
  * Source (verified 2026-11-26): SEFAZ-SP "Web Services da NFC-e",
  * https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx. The SOAP actions are the
  * same as the NF-e ones (same WSDL namespace). A UF only emits after the homologação roteiro.
+ * GO: SEFAZ-GO states that model 65 uses the same web services as model 55:
+ * https://goias.gov.br/economia/nota-fiscal-de-consumidor-eletronica-nfc-e-disponivel-em-ambiente-de-homologacao/
+ * (read 2026-12-03). Derive GO rows from ENDPOINTS to keep the service versions and SOAP actions
+ * together. Endpoint configuration is not proof of authorization: the GO runbook still needs A1/IE.
  * SVRS (RJ): https://dfe-portal.svrs.rs.gov.br/NFCe/Servicos (verified 2026-12-14).
  * Sharing an authorizer does not enable another UF: its QR URLs must also be configured.
  */
 /* prettier-ignore */
 export const ENDPOINTS_65: EndpointRow[] = [
+  ...ENDPOINTS.filter((e) => e.authority === 'GO').map((e): EndpointRow => ({ ...e, model: 65 })),
   // SVRS homologação
   row65('SVRS', 2, 'NfeStatusServico', 'https://nfce-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx', '4.00', 'NFeStatusServico4', 'nfeStatusServicoNF'),
   row65('SVRS', 2, 'NfeAutorizacao', 'https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx', '4.00', 'NFeAutorizacao4', 'nfeAutorizacaoLote'),

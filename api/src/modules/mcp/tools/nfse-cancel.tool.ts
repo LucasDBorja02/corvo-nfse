@@ -7,6 +7,7 @@ import {
   CANCELLATION_DESCRIPTION_MAX,
   CANCELLATION_DESCRIPTION_MIN,
 } from '@/modules/invoice/domain/cancellation-reason';
+import { assertInvoiceCancellable } from '@/modules/invoice/domain/invoice';
 import { NfseCancelInput } from '../dto/tool-input.dto';
 import { TYPE_PROPERTY } from './nfe.tools';
 import { invalidInput } from './tool-input-errors';
@@ -65,6 +66,8 @@ export function createNfseCancelHandler(
         environment,
       );
       const note = toPublicInvoice(target);
+      // The preview refuses what the confirmation would refuse (e.g. a rejected note).
+      assertInvoiceCancellable(note.status);
       return previewResult({
         action: 'cancel',
         type: 'nfse' as const,

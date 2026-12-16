@@ -24,6 +24,17 @@ ambientes sem certificado. Não foi feita chamada fiscal nem contornado o bloque
 
 ## Aceite pendente
 
+Em 16/12/2026, a tentativa direta de ler o PDF oficial retornou HTTP 200 com HTML
+de bloqueio por origem IP, e não um PDF. A busca indexada no domínio oficial ainda
+identifica a capa como 29/04/2025 e a seção 2.5 com a URL de QR acima. Não foi
+possível confirmar diretamente a revisão de julho/2026 mencionada na revisão do PR;
+por isso a data dessa edição e seu conteúdo não são tratados como verificados.
+
+O proxy de saída precisa permitir `nfce-homologacao.svrs.rs.gov.br` e
+`nfce.svrs.rs.gov.br`, presentes em `DEFAULT_HOSTS` e no roteiro `proxy-governo.md`.
+Instalações que definem `ALLOWED_HOSTS` manualmente também precisam incluir esses
+dois hosts exatos. Os testes verificam a igualdade com `GOV_FISCAL_HOSTS`.
+
 1. Conferir IE habilitada, credenciamento e certificado A1 próprio do emitente RJ.
    Confirmar com a SEFAZ-RJ as regras vigentes de CSC/QR para o leiaute escolhido.
 2. Usar chave de teste e NFE_TEST_PROVIDER=sefaz; na instalação própria manter

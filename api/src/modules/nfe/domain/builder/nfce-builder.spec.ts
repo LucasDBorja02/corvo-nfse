@@ -53,6 +53,44 @@ const parse = (xml: string) =>
 
 describe('NfeXmlBuilder, model 65', () => {
   it.each(['test', 'live'] as const)(
+    'builds a GO key and the matching QR v3 URL in %s (local XML only)',
+    (environment) => {
+      const issuer = issuerFixture({
+        uf: 'GO',
+        cUF: '52',
+        stateRegistration: '110944020',
+        address: {
+          street: 'Rua de Teste',
+          number: '1',
+          complement: null,
+          district: 'Centro',
+          zip: '74000000',
+          cityCode: '5208707',
+          city: 'Goiânia',
+          state: 'GO',
+        },
+      });
+      const urls = nfceUrlsFor('GO', environment === 'test' ? 2 : 1);
+      const built = NfeXmlBuilder.for(
+        buildNfceDraft(NFCE_ANONIMA, issuer, SETTINGS, environment),
+      )
+        .withNumber(1, 10)
+        .withCnf('12345678')
+        .withIssuedAt('2026-12-03T10:00:00-03:00')
+        .withVerProc('Corvo 0.0.1')
+        .withSupplement({ qrCodeBase: urls.qrCode, urlChave: urls.urlChave })
+        .build();
+      expect(built.accessKey.slice(0, 2)).toBe('52');
+      expect(built.accessKey.slice(20, 22)).toBe('65');
+      expect(built.qrCode).toBe(
+        `${urls.qrCode}?p=${built.accessKey}|3|${environment === 'test' ? 2 : 1}`,
+      );
+      expect(built.xml).toContain(`<urlChave>${urls.urlChave}</urlChave>`);
+      expect(parse(built.xml).NFe.infNFe.ide.cUF).toBe('52');
+    },
+  );
+
+  it.each(['test', 'live'] as const)(
     'RJ builds the correct UF, QR v3 and consultation URL and passes the XSD in %s',
     async (environment) => {
       const issuer = issuerFixture({

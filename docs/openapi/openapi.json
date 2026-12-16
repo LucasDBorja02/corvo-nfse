@@ -11859,6 +11859,7 @@
           "usage": {
             "properties": {
               "active_companies": {
+                "description": "Live (production) companies that were not deleted; test companies are not counted.",
                 "type": "integer"
               },
               "avulso_balance": {
@@ -11884,6 +11885,7 @@
                 "type": "integer"
               },
               "max_active_companies": {
+                "description": "Live companies the plan allows (999999 means no limit); informative, it blocks no emission.",
                 "type": "integer"
               },
               "monthly_allowance": {
@@ -17051,6 +17053,29 @@
         ],
         "type": "object"
       },
+      "NfeIntermediary": {
+        "properties": {
+          "cnpj": {
+            "description": "CNPJ of the platform (marketplace) where the sale was made.",
+            "example": "00.000.000/0001-91",
+            "maxLength": 18,
+            "minLength": 14,
+            "type": "string"
+          },
+          "id": {
+            "description": "`idCadIntTran`: the name or id of the seller registered on the platform.",
+            "example": "minhaloja",
+            "maxLength": 60,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "cnpj",
+          "id"
+        ],
+        "type": "object"
+      },
       "NfeInutilization": {
         "properties": {
           "companyId": {
@@ -17589,6 +17614,33 @@
               1
             ],
             "type": "number"
+          },
+          "indPres": {
+            "description": "Buyer presence (`indPres`): 1 in person, 2 internet, 3 phone, 4 delivery, 5 in person outside the store, 9 other non-presential. Defaults to 2 with an `intermediary`, else 1. A non-presential sale (2, 3, 4, 9) carries `indIntermed`: 1 with an `intermediary`, else 0 (own site or channel). `indPres` 0 (NF-e that is not a sale, such as an adjustment) is not supported.",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              9
+            ],
+            "type": "number"
+          },
+          "intermediary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NfeIntermediary"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "object"
+              }
+            ],
+            "description": "Sale made on a third-party platform (marketplace such as TikTok Shop): `indIntermed` 1 and `infIntermed` with the CNPJ of the platform and the id of the seller there. Not with `indPres` 5 (rule B25c-20)."
           },
           "items": {
             "items": {
@@ -18669,6 +18721,7 @@
       "QuotaStatus": {
         "properties": {
           "activeCompanies": {
+            "description": "Companies of the workspace in the live (production) environment that were not deleted. Test (homologação) companies are not counted, whatever their status. It is informative: it does not block an emission.",
             "type": "integer"
           },
           "avulsoBalance": {
@@ -18694,6 +18747,7 @@
             "type": "integer"
           },
           "maxActiveCompanies": {
+            "description": "Live companies the plan allows (999999 means no limit). The plan of a workspace with only avulso credits is the free one (1). It is informative: no emission is refused for exceeding it.",
             "type": "integer"
           },
           "monthlyAllowance": {

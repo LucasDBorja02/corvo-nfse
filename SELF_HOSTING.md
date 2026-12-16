@@ -8,7 +8,7 @@ Run Corvo on your own infrastructure with Docker Compose. Use the local stack to
 | --- | --- | --- | --- |
 | Production | `deploy/docker-compose.yml` | `deploy/.env` | External S3 bucket |
 | Production on Dokploy | `deploy/docker-compose.dokploy.yml` | `deploy/.env` (pasted in Dokploy) | External S3 bucket |
-| Local testing | Main file + `deploy/docker-compose.local.yml` | `deploy/.env.local` | LocalStack |
+| Local testing | Main file + `deploy/docker-compose.local.yml` | `deploy/.env.local` | Local S3 on disk (VersityGW, `s3data` volume) |
 
 Production and local stacks use separate project names and volumes: `corvo-nfse` and `corvo-nfse-local`. Both publish web and API on the same default host ports, so run one at a time or change the ports for one stack.
 
@@ -45,11 +45,25 @@ docker compose --env-file deploy/.env.local \
 
 Open the dashboard at `http://localhost:4000` and the API reference at `http://localhost:4000/en/docs`. The API listens at `http://localhost:3000/v1`.
 
-The stack includes web, API, worker, a migrations job, PostgreSQL, Redis, and LocalStack. LocalStack creates the `corvo-nfse` bucket automatically. Its endpoint is `http://s3.localhost.localstack.cloud:4566`; the Compose network provides that hostname as an alias, and it resolves to localhost from the host.
+The stack includes web, API, worker, a migrations job, PostgreSQL, Redis, and a local S3 (VersityGW). The S3 service creates the `corvo-nfse` bucket automatically and keeps the documents (XML and PDF) on disk in the `s3data` volume, so they survive restarts of the container, of Docker and of the machine, like the database. Only removing the volumes (`down -v`) deletes them. Its endpoint is `http://s3.localhost.localstack.cloud:4566`; the Compose network provides that hostname as an alias, and it resolves to localhost from the host.
+
+**Upgrading a local stack that still runs LocalStack:** the S3 service is now called `s3` instead of `localstack`. Start it once with `--remove-orphans` (`yarn local:up` already passes it), or the old `localstack` container keeps `127.0.0.1:4566` and `s3` fails to start:
+
+```bash
+docker compose --env-file deploy/.env.local \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml \
+  up -d --build --remove-orphans --wait --wait-timeout 180
+```
+
+The old `corvo-nfse-local_localstackdata` volume did not hold the S3 objects (LocalStack's free edition keeps S3 in memory) and can be removed with `docker volume rm corvo-nfse-local_localstackdata`.
+
+To copy the stored documents out of the local stack (for a backup, for example): `docker compose --env-file deploy/.env.local -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml cp s3:/data/gw/corvo-nfse ./documents`.
 
 ### Email and billing
 
 Local services can start with the generated configuration. To send login codes and invoice emails, configure a transport in `deploy/.env.local` for local testing or `deploy/.env` for production. Use a sender authorized by your provider.
+
+Invoice emails (NFS-e, NF-e and NFC-e) carry download links built from `PUBLIC_API_URL`. When that address only opens on your own machine (`localhost`, `*.localhost`, `127.x`, `::1`, `0.0.0.0` or `host.docker.internal`), as in a local install, the customer could not open the links, so the email attaches the PDF and the XML instead and says so. A LAN address such as `192.168.x.x` counts as public and keeps the links. Above 10 MB for the two files together, it keeps the links and logs an error, since the customer cannot open them: put the API on a public address in that case.
 
 **Resend-compatible HTTP API (default).** This example uses MillionSend.
 
@@ -70,6 +84,19 @@ EMAIL_FROM=Corvo <noreply@yourdomain.com>
 
 Use `smtp://` for required STARTTLS (default port 587) or `smtps://` for implicit TLS (default port 465). Percent-encode special characters in the username and password. Omit both credentials if your relay accepts unauthenticated connections. SMTP may deliver another copy if the connection drops after the relay accepts the message and Corvo retries.
 
+**Microsoft Graph (Exchange Online).** Set `EMAIL_PROVIDER=graph` to send from a Microsoft 365 mailbox through an Entra ID app registration (OAuth2 client credentials, no SMTP AUTH).
+
+```dotenv
+EMAIL_PROVIDER=graph
+GRAPH_TENANT_ID=your_tenant_id
+GRAPH_CLIENT_ID=your_client_id
+GRAPH_CLIENT_SECRET=your_client_secret
+GRAPH_SENDER=noreply@yourdomain.com
+EMAIL_FROM=Corvo <noreply@yourdomain.com>
+```
+
+Grant the app the **Mail.Send** application permission with admin consent, and restrict it to the sender mailbox with an Exchange application access policy (`New-ApplicationAccessPolicy -AccessRight RestrictAccess`). Messages always leave from `GRAPH_SENDER`; the display name from `EMAIL_FROM` (or the issuing company's name) is kept, and a different sender address becomes the reply-to. Graph accepts only custom headers starting with `X-`, so `List-Unsubscribe` is not sent. A single request carries at most about 3 MB of attachments. `GRAPH_LOGIN_URL` and `GRAPH_BASE_URL` change the endpoints for national clouds.
+
 In `self_hosted` mode there is no billing to test. The Stripe placeholder values are ignored.
 
 Rerun `up` after changing an env file. With Yarn, the shortcuts are `yarn local:up`, `yarn local:logs`, and `yarn local:down`.
@@ -86,7 +113,7 @@ Edit `deploy/.env` using [the production example](deploy/.env.example).
 | `STORAGE_S3_ENDPOINT` | External HTTPS endpoint for your S3 service. |
 | `STORAGE_S3_REGION` | Region expected by your S3 service. |
 | `STORAGE_S3_ACCESS_KEY_ID` / `STORAGE_S3_SECRET_ACCESS_KEY` | Credentials that can access the bucket. |
-| `EMAIL_PROVIDER` / `EMAIL_FROM` | Choose a transport and its authorized sender in [Email and billing](#email-and-billing). |
+| `EMAIL_PROVIDER` / `EMAIL_FROM` | Choose a transport (`resend`, `smtp` or `graph`) and its authorized sender in [Email and billing](#email-and-billing). |
 | `DEPLOYMENT_MODE` | `self_hosted` (written by setup) turns billing, credits and plan limits off, so `STRIPE_*` is not needed. `cloud` is the paid service; going back to `cloud` is not supported. |
 | `PLATFORM_ADMIN_EMAILS` | Comma-separated, lowercase e-mails that become platform admins; empty = nobody. The e-mail must be verified. In self-hosted mode the credit grant does not exist. |
 | `AUTH_SIGNUP_MODE` | Who can create a **new** account: `closed` (default when self-hosted: only `PLATFORM_ADMIN_EMAILS` and e-mails with an open invitation **sent by a platform admin**; an invitation sent by any other member only works for people who already have an account), `allowlist` (also the e-mails or `@domains` in `AUTH_SIGNUP_ALLOWLIST`) or `open` (anyone who proves an e-mail, by code or Google/GitHub). People who already have an account always sign in. A refused person sees "new accounts are not open" and nothing is created. In `cloud` mode the default is `open`. |
@@ -135,6 +162,15 @@ Recommended for a self-hosted instance that emits test notes on the Sefin: `FISC
 
 NF-e and NFC-e are open to every workspace in test (homologação), with nothing to release. `NFE_PRODUCTION_ENABLED=false` (the default) keeps production blocked; turn it on only when you are ready for live notes. `NFE_ENABLED` no longer exists. `NFE_TEST_PROVIDER` (`sefaz`, the default, sends test notes to the SEFAZ homologation; `fake` simulates them in-process) and `NFE_SEFAZ_TIMEOUT_MS` tune the homologation transport. Items use CSOSN 102, 101, 400 or 500; the credit of CSOSN 101 and the approximate taxes (`vTotTrib`, from the IBPT table, which may be unavailable) are calculated by Corvo. Compose passes `NFE_PRODUCTION_ENABLED` to the api, the worker and the web (the web reads it at runtime, no rebuild).
 
+#### IBPT tables (`vTotTrib`)
+
+The approximate taxes of the note come from the IBPT "De Olho no Imposto" table of the issuer's state. The image carries no table by default: without it the note goes out without `vTotTrib` and the answer warns `IBPT_TABLE_UNAVAILABLE` (the API also logs `No IBPT table in ...` at startup, and the build prints a warning). Tables are valid for about six months (`IBPT_TABLE_EXPIRED` after that).
+
+1. Register for free at https://deolhonoimposto.ibpt.org.br and download the CSV of each state you issue from (`TabelaIBPTaxSP26.2.A.csv`).
+2. Run `node scripts/update-ibpt.mjs <csv> [<csv> ...]`. It writes `ibpt-<UF>.json.gz` into `api/src/modules/nfe/infra/ibpt/data`; the build copies them to the image.
+3. Commit the files and deploy. Or, without a rebuild, mount a folder with the same files and set `IBPT_DATA_DIR` to it.
+4. `node scripts/check-ibpt-tables.mjs` lists the versioned tables and fails when one is missing or expires within 30 days; the `ibpt-tables` workflow runs it weekly and opens an issue.
+
 ### Worker settings
 
 Worker settings are optional and already have defaults, all listed in `deploy/.env.example`: `DATA_RETENTION_ENABLED` (daily purge of old outbox rows, webhook deliveries, platform notices and test-environment invoices; `false` only counts and logs), `TEST_INVOICE_RETENTION_DAYS` (days a finished test invoice is kept before the purge deletes it with its files; default 30), `TEST_QUEUE_CONCURRENCY`, `GOV_RATE_LIMIT_*` and `OUTBOX_*`/`WEBHOOK_RETRY_INTERVAL_MS`. After updating an existing server, clean old Redis jobs once with the commands in [deploy/README.md](deploy/README.md#data-cleanup).
@@ -156,7 +192,7 @@ The preflight reports missing variable names without printing secret values. Wit
 
 PostgreSQL and Redis stay inside the Compose network. The API and worker use a restricted runtime database role, separate from the schema owner used by migrations.
 
-Production uses an external S3 bucket. The endpoint must also be reachable by clients receiving signed download URLs. LocalStack is only defined in the local override.
+Production uses an external S3 bucket. The endpoint must also be reachable by clients receiving signed download URLs. The local S3 is only defined in the local override.
 
 ### HTTPS with another hosting proxy
 
